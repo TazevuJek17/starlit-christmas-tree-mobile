@@ -54,7 +54,7 @@
     <div class="light"></div>
   </header>
   <div class="wish" aria-hidden="true"><strong lang="en">Merry Christmas</strong><span>愿你冬日有暖，所遇皆欢</span></div>
-  <video id="video" playsinline muted hidden aria-hidden="true"></video>
+  <video id="video" playsinline muted aria-hidden="true" style="position:fixed;left:-10px;top:-10px;width:1px;height:1px;opacity:0;pointer-events:none"></video>
   <section class="controls" aria-label="玩法控制">
     <p id="status" role="status">轻点圣诞树，或开启摄像头用单手控制。</p>
     <div class="buttons">
@@ -84,7 +84,8 @@ let expansion = 0;
 let burst = [];
 let stream, detector, detectorPromise, trackingFrame;
 let openingCamera = false;
-let loadingStep = '识别库';
+let cameraGeneration = 0;
+let gestureWorker;
 
 function resize() {
   ({width, height} = stage.getBoundingClientRect());
@@ -225,24 +226,82 @@ function draw(now) {
 }
 requestAnimationFrame(draw);
 
-async function loadDetector() {
-  const assets = new URL('./', window.location.href).href;
-  loadingStep = '识别库';
-  status.textContent = '正在加载手势识别库…';
-  const {FilesetResolver, HandLandmarker} = await import(assets + 'vision_bundle.mjs');
-  loadingStep = '运行文件';
-  status.textContent = '正在加载手势运行文件…';
-  const files = await FilesetResolver.forVisionTasks(assets.slice(0, -1));
-  loadingStep = '手势模型';
-  status.textContent = '正在加载手势模型，首次打开需要稍等…';
-  const model = await HandLandmarker.createFromOptions(files, {
-    baseOptions: {modelAssetPath: assets + 'hand_landmarker.task'},
-    runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .55, minHandPresenceConfidence: .55, minTrackingConfidence: .55
+function loadDetector() {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./gesture-worker.js?v=3', import.meta.url));
+    gestureWorker = worker;
+    let timer;
+    let pendingFrame;
+    let ready = false;
+    function fail(error) {
+      clearTimeout(timer);
+      worker.terminate();
+      if (gestureWorker === worker) gestureWorker = undefined;
+      pendingFrame?.reject(error);
+      pendingFrame = undefined;
+      if (!ready) reject(error);
+    }
+    function watch(timeout) {
+      clearTimeout(timer);
+      timer = setTimeout(() => fail(new Error('加载或识别超时，请点击重试')), timeout);
+    }
+    worker.cancel = () => fail(new Error('已取消加载'));
+    watch(30000);
+    worker.onmessage = ({data}) => {
+      if (data.type === 'progress') {
+        status.textContent = data.message;
+        watch(45000);
+      }
+      if (data.type === 'ready') {
+        clearTimeout(timer);
+        ready = true;
+        resolve({
+          async detectForVideo(source, timestamp) {
+            let image;
+            try {
+              image = await createImageBitmap(source);
+            } catch {
+              const canvas = document.createElement('canvas');
+              canvas.width = source.videoWidth;
+              canvas.height = source.videoHeight;
+              const context = canvas.getContext('2d');
+              context.drawImage(source, 0, 0);
+              image = context.getImageData(0, 0, canvas.width, canvas.height);
+            }
+            return new Promise((resolveFrame, rejectFrame) => {
+              pendingFrame = {resolve: resolveFrame, reject: rejectFrame};
+              watch(12000);
+              const transfer = image instanceof ImageBitmap ? [image] : [image.data.buffer];
+              worker.postMessage({type: 'frame', image, timestamp}, transfer);
+            });
+          },
+          close() { fail(new Error('已取消识别')); }
+        });
+      }
+      if (data.type === 'result') {
+        clearTimeout(timer);
+        pendingFrame?.resolve(data);
+        pendingFrame = undefined;
+      }
+      if (data.type === 'error') {
+        console.error(data.detail);
+        fail(new Error(data.message));
+      }
+    };
+    worker.onerror = () => fail(new Error('识别运行失败，请点击重试'));
+    worker.postMessage({type: 'init'});
   });
-  return model;
 }
 
 function stopCamera(message = '点击树或按空格，即可绽放。') {
+  cameraGeneration++;
+  gestureWorker?.cancel();
+  gestureWorker = undefined;
+  detector?.close();
+  detector = undefined;
+  detectorPromise = undefined;
+  openingCamera = false;
+  cameraButton.disabled = false;
   cancelAnimationFrame(trackingFrame);
   stream?.getTracks().forEach((track) => track.stop());
   stream = undefined;
@@ -254,6 +313,7 @@ function stopCamera(message = '点击树或按空格，即可绽放。') {
 }
 
 function trackHands() {
+  const generation = cameraGeneration;
   let lastSample = 0;
   let lastVideoTime = -1;
   let heldSince = 0;
@@ -265,16 +325,17 @@ function trackHands() {
     const palmLength = Math.max(.02, distance(wrist, hand[9]));
     return distance(hand[tipIndex], wrist) > distance(hand[jointIndex], wrist) + palmLength * .23;
   }
-  function frame(now) {
+  async function frame(now) {
     if (!stream) return;
     if (now - lastSample >= 50 && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
       lastSample = now;
       lastVideoTime = video.currentTime;
       let landmarks;
       try {
-        ({landmarks} = detector.detectForVideo(video, now));
+        ({landmarks} = await detector.detectForVideo(video, now));
+        if (!stream || generation !== cameraGeneration) return;
       } catch {
-        stopCamera('手势识别中断，可以点击「绽放星光」继续玩。');
+        if (generation === cameraGeneration) stopCamera('手势识别中断，可以点击「绽放星光」继续玩。');
         return;
       }
       let intent = null;
@@ -303,20 +364,25 @@ function trackHands() {
 }
 
 async function switchCamera() {
-  if (openingCamera) return;
+  if (openingCamera) { stopCamera('已取消加载，点击开启摄像头可重试。'); return; }
   if (stream) { stopCamera(); return; }
   if (!navigator.mediaDevices?.getUserMedia) {
     status.textContent = '当前页面无法使用摄像头，试试轻点圣诞树。';
     return;
   }
   openingCamera = true;
-  cameraButton.disabled = true;
+  cameraButton.textContent = '取消加载';
+  const generation = ++cameraGeneration;
   status.textContent = '正在准备手势识别…';
   try {
     detectorPromise ??= loadDetector().catch((error) => { detectorPromise = undefined; throw error; });
-    detector = await detectorPromise;
+    const loaded = await detectorPromise;
+    if (generation !== cameraGeneration) { loaded.close(); return; }
+    detector = loaded;
     status.textContent = '请允许使用摄像头。';
-    stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false});
+    const acquiredStream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false});
+    if (generation !== cameraGeneration) { acquiredStream.getTracks().forEach((track) => track.stop()); return; }
+    stream = acquiredStream;
     video.srcObject = stream;
     await video.play();
     if (!stream) return;
@@ -327,11 +393,12 @@ async function switchCamera() {
     trackHands();
   } catch (error) {
     const messages = {NotAllowedError:'摄像头权限未开启，可以点击树或按空格。', NotFoundError:'没有找到摄像头，可以点击树或按空格。', NotReadableError:'摄像头可能正在被占用，可以点击树或按空格。'};
-    console.error('Hand tracking setup failed at ' + loadingStep, error);
-    stopCamera(messages[error.name] ?? loadingStep + '加载失败，请刷新重试。点击圣诞树也能继续玩。');
+    if (generation !== cameraGeneration) return;
+    console.error('Hand tracking setup failed', error);
+    stopCamera(messages[error.name] ?? error.message ?? '加载失败，请点击重试。');
+    cameraButton.textContent = '重试手势识别';
   } finally {
-    openingCamera = false;
-    cameraButton.disabled = false;
+    if (generation === cameraGeneration) { openingCamera = false; cameraButton.disabled = false; }
   }
 }
 
