@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071913">
+<title>星光圣诞树</title>
+<style>
+:root{color-scheme:dark;--gold:#ffe4a2;--muted:#b1c6b9;--line:#e8edcf26;--ink:#071913;font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#061711;color:#fff8e6}button{font:inherit;cursor:pointer}button:focus-visible{outline:2px solid white;outline-offset:4px}
+.stage{position:relative;isolation:isolate;width:100%;height:100dvh;min-height:610px;overflow:hidden;background:radial-gradient(ellipse at 50% 58%,#153929 0%,#09221b 38%,#050f0e 82%)}
+#scene{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}.header{position:absolute;top:clamp(24px,6vh,64px);left:0;right:0;text-align:center;pointer-events:none;padding:0 16px}.edition{font:600 11px Georgia,serif;letter-spacing:.34em;color:#f2d788;margin:0 0 13px}.header h1{font-family:"Songti SC",SimSun,serif;font-size:clamp(36px,7vw,65px);font-weight:500;letter-spacing:.12em;margin:0;text-indent:.12em;text-shadow:0 0 36px #f3ce7080}.header p:last-child{color:var(--muted);font-size:14px;margin:14px 0 0;letter-spacing:.16em}
+.frame{position:absolute;inset:14px;border:1px solid #f1d79629;border-radius:22px;pointer-events:none}.light{height:1px;width:80px;background:linear-gradient(90deg,transparent,#efd179a0,transparent);margin:15px auto 0}.wish{position:absolute;inset:43% 10% auto;text-align:center;pointer-events:none;opacity:0;transform:translateY(10px) scale(.96);transition:opacity .65s,transform .75s;font-family:Georgia,"Songti SC",serif;text-shadow:0 0 27px #ffb74d,0 2px 12px #071913}.bloom .wish{opacity:1;transform:none}.wish strong{display:block;font-size:clamp(32px,9vw,86px);font-style:italic;font-weight:400;color:#fff0ba}.wish span{display:block;margin-top:12px;font-size:clamp(14px,3vw,21px);letter-spacing:.13em}
+.controls{position:absolute;bottom:max(30px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(90%,590px);text-align:center}.controls p{font-size:14px;margin:0 0 12px;color:#d3e2d6;min-height:22px}.buttons{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}.buttons button{min-height:46px;border:1px solid var(--line);border-radius:999px;padding:0 21px;color:#f8f3de;background:#102a23e8}.buttons button:hover{background:#1e4034}.buttons .primary{background:var(--gold);color:#17261e;border-color:var(--gold);font-weight:700}.buttons .primary:hover{background:#fff1c8}.help{display:block;color:#b1c6b9;font-size:12px;margin-top:12px;min-height:17px}.camera{position:absolute;right:32px;bottom:155px;width:128px;aspect-ratio:4/3;overflow:hidden;background:#10231b;border:1px solid var(--line);border-radius:12px}.camera[hidden]{display:none}.camera video,.camera canvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}.camera video{opacity:.65}.camera span{position:absolute;bottom:4px;left:6px;padding:2px 5px;font-size:11px;background:#05130fc9;border-radius:5px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:600px){.frame{inset:7px;border-radius:14px}.camera{right:16px;bottom:136px;width:80px}.buttons button{padding:0 14px}.header p:last-child{letter-spacing:.08em}}@media(prefers-reduced-motion:reduce){.wish{transition:none}}
+/* Phone layout */
+@media (max-width: 600px) {
+  .stage { min-height: 0; height: 100svh; height: 100dvh; }
+  .header { top: max(24px, env(safe-area-inset-top)); }
+  .edition { font-size: 10px; margin-bottom: 11px; }
+  .header h1 { font-size: clamp(32px, 9.5vw, 47px); }
+  .header p:last-child { font-size: 13px; margin-top: 10px; }
+  .light { margin-top: 12px; }
+  .wish { inset: 42% 4% auto; }
+  .wish strong { font-size: clamp(29px, 9vw, 52px); }
+  .wish span { font-size: clamp(14px, 4vw, 18px); }
+  .controls { bottom: max(17px, env(safe-area-inset-bottom)); width: calc(100% - 36px); max-width: 420px; }
+  .controls p { font-size: 13px; margin-bottom: 11px; }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .buttons button { min-height: 50px; padding: 0 8px; font-size: 14px; }
+  .help { margin-top: 9px; }
+  .camera { right: 20px; bottom: max(156px, calc(env(safe-area-inset-bottom) + 145px)); width: clamp(92px, 29vw, 128px); }
+}
+@media (max-width: 600px) and (max-height: 600px) {
+  .header { top: max(12px, env(safe-area-inset-top)); }
+  .edition, .header p:last-child, .light { display: none; }
+  .header h1 { font-size: 27px; }
+  .wish { inset: 40% 3% auto; }
+  .controls { bottom: max(8px, env(safe-area-inset-bottom)); }
+  .help { display: none; }
+  .camera { bottom: 110px; width: 78px; }
+}
+</style>
+</head>
+<body>
+<main class="stage" id="stage">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div class="frame"></div>
+  <header class="header">
+    <p class="edition" lang="en">CHRISTMAS NIGHT</p>
+    <h1>星光圣诞树</h1>
+    <p>双手拉开，点亮满天星光</p>
+    <div class="light"></div>
+  </header>
+  <div class="wish" aria-hidden="true"><strong lang="en">Merry Christmas</strong><span>愿你冬日有暖，所遇皆欢</span></div>
+  <div class="camera" id="camera" hidden><video id="video" playsinline muted></video><canvas id="hands" aria-hidden="true"></canvas><span id="handCount">寻找双手</span></div>
+  <section class="controls" aria-label="玩法控制">
+    <p id="status" role="status">轻点圣诞树，就能绽放星光。</p>
+    <div class="buttons">
+      <button type="button" class="primary" id="cameraButton" aria-pressed="false">开启摄像头</button>
+      <button type="button" id="toggle" aria-pressed="false">绽放星光</button>
+    </div>
+    <small class="help" id="help">双手拉开绽放，靠拢复原</small>
+  </section>
+</main>
+<script type="module">
+const byId = (id) => document.getElementById(id);
+const stage = byId('stage');
+const scene = byId('scene');
+const ctx = scene.getContext('2d');
+const camera = byId('camera');
+const video = byId('video');
+const overlay = byId('hands');
+const handCtx = overlay.getContext('2d');
+const status = byId('status');
+const help = byId('help');
+const cameraButton = byId('cameraButton');
+const toggle = byId('toggle');
+const handCount = byId('handCount');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const tau = Math.PI * 2;
+const random = Math.random;
+const colors = ['#e9fff0','#92f1be','#46cd93','#28a978','#f8d37b','#fff3c2','#ff7b66'];
+let width, height, scale, centerX, centerY;
+let open = false;
+let expansion = 0;
+let burst = [];
+let stream, detector, detectorPromise, trackingFrame;
+let openingCamera = false;
+function resize() {
+  ({width, height} = stage.getBoundingClientRect());
+  const dpr = Math.min(devicePixelRatio, 2);
+  scene.width = Math.round(width * dpr);
+  scene.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  scale = Math.min(width * (width <= 600 ? .94 : .79), height * (width <= 600 ? .47 : .55), 620);
+  centerX = width / 2;
+  centerY = height * (width <= 600 ? .49 : .53);
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+const particles = Array.from({length: 1560}, (_, i) => {
+  const garland = i < 250;
+  const trunk = i >= 1515;
+  const h = garland ? i / 250 : Math.pow(random(), .84);
+  const angle = garland ? h * tau * 5.5 : random() * tau;
+  const tier = (h * 7.5) % 1;
+  const radius = trunk ? .052 * random() : (.016 + .45 * h) * (garland ? 1.005 : (.75 + .25 * tier) * (.25 + .75 * Math.sqrt(random())));
+  const color = trunk ? 4 : garland ? (i % 3 ? 4 : 5) : (random() > .94 ? 6 : Math.floor(random() * 4));
+  const ray = angle + (random() - .5) * 1.8;
+  const reach = .31 + Math.pow(random(), .66) * .76;
+  return {x: Math.cos(angle) * radius, y: trunk ? .43 + random() * .115 : -.48 + h * .93, z: Math.sin(angle) * radius,
+    bx: Math.cos(ray) * reach, by: Math.sin(ray) * reach * .72, bz: (random() - .5) * .55,
+    color, size: (garland ? 1 : .45) + random() * 1.35, phase: random() * tau};
+});
+const snow = Array.from({length: 118}, () => ({x: random(), y: random(), s: .4 + random() * 2, speed: .013 + random() * .049, phase: random() * tau}));
+function setOpen(value) {
+  if (value === open) return;
+  open = value;
+  stage.classList.toggle('bloom', value);
+  toggle.textContent = value ? '聚回圣诞树' : '绽放星光';
+  toggle.setAttribute('aria-pressed', String(value));
+  if (value && !reducedMotion.matches) {
+    const start = performance.now();
+    burst = Array.from({length: 145}, () => ({start, angle: random() * tau, speed: .35 + random() * 1.05, color: colors[Math.floor(random() * colors.length)]}));
+  }
+}
+function star(x, y, size, opacity) {
+  if (opacity < .01) return;
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  const halo = ctx.createRadialGradient(x, y, 1, x, y, size * 3.2);
+  halo.addColorStop(0, '#fff1a1bb');
+  halo.addColorStop(1, '#ffc06400');
+  ctx.fillStyle = halo;
+  ctx.fillRect(x - size * 3.2, y - size * 3.2, size * 6.4, size * 6.4);
+  ctx.fillStyle = '#fff2b1';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5 - Math.PI / 2;
+    const r = i % 2 ? size * .44 : size;
+    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+let lastFrame = 0;
+function draw(now) {
+  const dt = Math.min(now - (lastFrame || now), 42);
+  lastFrame = now;
+  const quiet = reducedMotion.matches;
+  const time = quiet ? 0 : now / 1000;
+  expansion = quiet ? Number(open) : expansion + (Number(open) - expansion) * (1 - Math.exp(-dt / (open ? 250 : 340)));
+  const spread = 1 - Math.pow(1 - expansion, 2);
+  const spin = time * .23;
+  const cos = Math.cos(spin), sin = Math.sin(spin);
+  ctx.clearRect(0, 0, width, height);
+  for (const flake of snow) {
+    const y = ((flake.y + time * flake.speed) % 1) * height;
+    const x = flake.x * width + Math.sin(time * .55 + flake.phase) * 16;
+    ctx.fillStyle = '#d7faed';
+    ctx.globalAlpha = .14 + flake.s * .105;
+    ctx.beginPath();
+    ctx.arc(x, y, flake.s * .64, 0, tau);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  const floorY = centerY + scale * .51;
+  ctx.save();
+  ctx.translate(centerX, floorY);
+  ctx.scale(1, .19);
+  ctx.globalAlpha = .55 * (1 - spread);
+  const reflection = ctx.createRadialGradient(0, 0, 3, 0, 0, scale * .64);
+  reflection.addColorStop(0, '#ecdb754f');
+  reflection.addColorStop(.48, '#44c38138');
+  reflection.addColorStop(1, '#44c38100');
+  ctx.fillStyle = reflection;
+  ctx.fillRect(-scale, -scale, 2 * scale, 2 * scale);
+  ctx.restore();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const p of particles) {
+    const px = p.x * cos + p.z * sin;
+    const pz = p.z * cos - p.x * sin;
+    const drift = Math.sin(time * .95 + p.phase) * .04;
+    const x = px + (p.bx + drift - px) * spread;
+    const y = p.y + (p.by + drift - p.y) * spread + pz * .09 * (1 - spread);
+    const z = pz + (p.bz - pz) * spread;
+    const perspective = 1 / (1.06 - z * .38);
+    const size = p.size * perspective * Math.min(1.25, .62 + scale / 650);
+    const sx = centerX + x * scale * perspective;
+    const sy = centerY + y * scale * perspective;
+    ctx.fillStyle = colors[p.color];
+    ctx.globalAlpha = Math.min(1, .49 + z * .43 + Math.sin(time * 2.7 + p.phase) * .23 + spread * .16);
+    ctx.beginPath();
+    ctx.arc(sx, sy, size, 0, tau);
+    ctx.fill();
+    if (p.color >= 4 && size > 1.24) {
+      ctx.globalAlpha *= .11;
+      ctx.beginPath();
+      ctx.arc(sx, sy, size * 3, 0, tau);
+      ctx.fill();
+    }
+  }
+  if (burst.length && now - burst[0].start > 1550) burst = [];
+  for (const spark of burst) {
+    const age = Math.max(0, (now - spark.start) / 1550);
+    const travel = (1 - (1 - age) ** 3) * spark.speed * scale;
+    ctx.globalAlpha = (1 - age) * .85;
+    ctx.strokeStyle = spark.color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(centerX + Math.cos(spark.angle) * travel * .92, centerY + Math.sin(spark.angle) * travel * .68);
+    ctx.lineTo(centerX + Math.cos(spark.angle) * travel, centerY + Math.sin(spark.angle) * travel * .74);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  star(centerX, centerY - scale * .49, Math.max(13, scale * .046), (1 - spread) * (.91 + Math.sin(time * 2) * .09));
+  ctx.globalCompositeOperation = 'source-over';
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+async function loadDetector() {
+  const cdn = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304';
+  const {FilesetResolver, HandLandmarker} = await import(cdn + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(cdn + '/wasm');
+  return HandLandmarker.createFromOptions(files, {
+    baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task'},
+    runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .55, minHandPresenceConfidence: .55, minTrackingConfidence: .55
+  });
+}
+function stopCamera(message = '点击树或按空格，即可绽放。') {
+  cancelAnimationFrame(trackingFrame);
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = undefined;
+  video.srcObject = null;
+  camera.hidden = true;
+  cameraButton.textContent = '开启摄像头';
+  cameraButton.setAttribute('aria-pressed', 'false');
+  status.textContent = message;
+  help.textContent = '双手拉开绽放，靠拢复原';
+}
+function trackHands() {
+  let lastSample = 0;
+  let lastVideoTime = -1;
+  let heldSince = 0;
+  let previousIntent = null;
+  const aspect = video.videoWidth / video.videoHeight;
+  overlay.width = video.videoWidth;
+  overlay.height = video.videoHeight;
+  camera.style.aspectRatio = String(aspect);
+  const distance = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
+  function frame(now) {
+    if (!stream) return;
+    if (now - lastSample >= 50 && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+      lastSample = now;
+      lastVideoTime = video.currentTime;
+      let landmarks;
+      try {
+        ({landmarks} = detector.detectForVideo(video, now));
+      } catch {
+        stopCamera('手势识别中断，可以点击「绽放星光」继续玩。');
+        return;
+      }
+      handCtx.clearRect(0, 0, overlay.width, overlay.height);
+      handCtx.fillStyle = '#ffe4a2';
+      for (const hand of landmarks) {
+        for (const point of [hand[0],hand[4],hand[8],hand[12],hand[16],hand[20]]) {
+          handCtx.beginPath();
+          handCtx.arc(point.x * overlay.width, point.y * overlay.height, Math.max(3, overlay.width * .014), 0, tau);
+          handCtx.fill();
+        }
+      }
+      let intent = null;
+      if (landmarks.length === 2) {
+        const [a, b] = landmarks;
+        const palm = Math.max(.035, (distance(a[0], a[9]) + distance(b[0], b[9])) / 2);
+        const separation = distance(a[9], b[9]);
+        const span = separation / palm;
+        if (span >= 3.05 && separation >= aspect * .20) intent = true;
+        if (span <= 1.85 || separation < aspect * .12) intent = false;
+      }
+      const message = landmarks.length === 2 ? '已识别双手' : '已识别 ' + landmarks.length + '/2 只手';
+      if (handCount.textContent !== message) handCount.textContent = message;
+      if (intent !== previousIntent) {
+        previousIntent = intent;
+        heldSince = now;
+      }
+      if (intent !== null && now - heldSince >= 150) setOpen(intent);
+    }
+    trackingFrame = requestAnimationFrame(frame);
+  }
+  trackingFrame = requestAnimationFrame(frame);
+}
+async function switchCamera() {
+  if (openingCamera) return;
+  if (stream) { stopCamera(); return; }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    status.textContent = '当前页面无法使用摄像头，试试轻点圣诞树。';
+    return;
+  }
+  openingCamera = true;
+  cameraButton.disabled = true;
+  status.textContent = '请允许使用摄像头。';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false});
+    video.srcObject = stream;
+    await video.play();
+    camera.hidden = false;
+    handCount.textContent = '正在加载';
+    status.textContent = '正在加载手势识别模型…';
+    detectorPromise ??= loadDetector().catch((error) => { detectorPromise = undefined; throw error; });
+    detector = await detectorPromise;
+    if (!stream) return;
+    cameraButton.textContent = '关闭摄像头';
+    cameraButton.setAttribute('aria-pressed', 'true');
+    status.textContent = '把双手放进画面，向两侧拉开。';
+    help.textContent = '摄像头画面仅在本机处理';
+    trackHands();
+  } catch (error) {
+    const messages = {NotAllowedError:'摄像头权限未开启，可以点击树或按空格。', NotFoundError:'没有找到摄像头，可以点击树或按空格。', NotReadableError:'摄像头可能正在被占用，可以点击树或按空格。'};
+    stopCamera(messages[error.name] ?? '手势模型加载失败。请联网重试，或点击树继续玩。');
+  } finally {
+    openingCamera = false;
+    cameraButton.disabled = false;
+  }
+}
+cameraButton.addEventListener('click', switchCamera);
+function manualToggle() {
+  if (stream && !openingCamera) stopCamera('已切换为手动模式，轻点圣诞树即可切换。');
+  setOpen(!open);
+}
+toggle.addEventListener('click', manualToggle);
+scene.addEventListener('click', manualToggle);
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'Space' || event.repeat || event.target.closest?.('button,input,textarea,select,a')) return;
+  event.preventDefault();
+  manualToggle();
+});
+window.addEventListener('pagehide', () => stopCamera());
+</script>
+</body>
+</html>
