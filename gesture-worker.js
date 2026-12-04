@@ -1,56 +1,141 @@
 let detector;
 let step = '识别库';
 const base = new URL('./', self.location.href).href;
-const mirrors = [base, 'https://cdn.jsdelivr.net/gh/TazevuJek17/starlit-christmas-tree-mobile@a053cfffe7ba3d494b6f907391acb58243a2bfc5/'];
+const revision = 'fd638cfe3614d4da8efb856c09480264fd0ea2f1';
+const mirrors = [
+  'https://gcore.jsdelivr.net/gh/TazevuJek17/starlit-christmas-tree-mobile@' + revision + '/',
+  'https://fastly.jsdelivr.net/gh/TazevuJek17/starlit-christmas-tree-mobile@' + revision + '/',
+  base
+];
+const assets = {
+  'hand_landmarker.task': {packed: 5813795, hash: 'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1'},
+  'vision_wasm_internal.wasm': {packed: 2899604, hash: 'f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7'},
+  'vision_wasm_nosimd_internal.wasm': {packed: 2896260, hash: '3821ea9b1f7fb8c549ef2a064ef5c85750bf375c545a49fd6eea0df44a95f1f4'}
+};
+let preferredOrigin;
 
 function report(message) {
   self.postMessage({type: 'progress', message});
 }
 
+async function fastestOrigin(path) {
+  report('正在自动选择下载线路…');
+  const controllers = mirrors.map(() => new AbortController());
+  try {
+    return await Promise.any(mirrors.map(async (origin, index) => {
+      const controller = controllers[index];
+      const timer = setTimeout(() => controller.abort(), 6000);
+      try {
+        const response = await fetch(origin + path, {headers: {Range: 'bytes=0-32767'}, signal: controller.signal});
+        if (!response.ok || !response.body) throw Error('线路不可用');
+        const reader = response.body.getReader();
+        let size = 0;
+        while (size < 32768) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          size += value.length;
+        }
+        if (!size) throw Error('空响应');
+        return origin;
+      } finally {
+        clearTimeout(timer);
+      }
+    }));
+  } catch {
+    return base;
+  } finally {
+    controllers.forEach(controller => controller.abort());
+  }
+}
+
+async function verified(bytes, name, size) {
+  if (bytes.length !== size) throw Error('文件下载不完整');
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  if (hash !== assets[name].hash) throw Error('文件校验失败');
+  return bytes;
+}
+
 async function download(name, label, expectedSize) {
   step = label;
-  for (const [index, origin] of mirrors.entries()) {
+  let cache;
+  const key = base + 'cached-assets/' + assets[name].hash;
+  try {
+    cache = await caches.open('christmas-gesture-assets-v1');
+    const saved = await cache.match(key);
+    if (saved) {
+      const bytes = await verified(new Uint8Array(await saved.arrayBuffer()), name, expectedSize);
+      report(label + '已从本机缓存读取');
+      return bytes;
+    }
+  } catch { /* Storage can be unavailable in private browsing. */ }
+  const packed = typeof DecompressionStream !== 'undefined';
+  const path = name + (packed ? '.gz' : '');
+  const transferSize = packed ? assets[name].packed : expectedSize;
+  preferredOrigin ??= await fastestOrigin(path);
+  const origins = [preferredOrigin, ...mirrors.filter(origin => origin !== preferredOrigin)];
+  for (const [index, origin] of origins.entries()) {
     const controller = new AbortController();
-    let timer;
+    let idleTimer;
+    const started = Date.now();
+    let received = 0;
     const resetTimeout = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => controller.abort(), 18000);
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => controller.abort(), 12000);
     };
-    report('正在下载' + label + (index ? '（备用线路）' : '') + '…');
+    const slowTimer = setInterval(() => {
+      const elapsed = (Date.now() - started) / 1000;
+      if (elapsed >= 5 && received / elapsed < 24000) controller.abort();
+    }, 1000);
+    const totalTimer = setTimeout(() => controller.abort(), 90000);
+    report('正在下载' + label + (index ? '（正在切换线路）' : '') + '…');
     resetTimeout();
     try {
-      const response = await fetch(origin + name, {signal: controller.signal});
+      const response = await fetch(origin + path, {signal: controller.signal});
       if (!response.ok) throw Error('HTTP ' + response.status);
-      if (!response.body) return new Uint8Array(await response.arrayBuffer());
-      const reader = response.body.getReader();
       const chunks = [];
-      let received = 0;
-      let lastReport = 0;
-      while (true) {
-        const {done, value} = await reader.read();
-        if (done) break;
-        resetTimeout();
-        chunks.push(value);
-        received += value.length;
-        if (Date.now() - lastReport > 250) {
-          lastReport = Date.now();
-          const percent = Math.min(99, Math.floor(received / expectedSize * 100));
-          report(label + ' ' + percent + '% · ' + (received / 1048576).toFixed(1) + ' MB');
+      let bytes;
+      if (response.body) {
+        const reader = response.body.getReader();
+        let lastReport = 0;
+        while (true) {
+          const {done, value} = await reader.read();
+          if (done) break;
+          resetTimeout();
+          chunks.push(value);
+          received += value.length;
+          if (Date.now() - lastReport >= 250) {
+            lastReport = Date.now();
+            const percent = Math.min(99, Math.floor(received / transferSize * 100));
+            const speed = received / Math.max(1, (Date.now() - started) / 1000) / 1024;
+            report(label + ' ' + percent + '% · ' + Math.round(speed) + ' KB/s');
+          }
         }
+        bytes = new Uint8Array(received);
+        let offset = 0;
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset);
+          offset += chunk.length;
+        }
+      } else {
+        bytes = new Uint8Array(await response.arrayBuffer());
       }
-      const bytes = new Uint8Array(received);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
+      if (packed && bytes[0] === 31 && bytes[1] === 139) {
+        report('正在解压' + label + '…');
+        const unpacked = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        bytes = new Uint8Array(await new Response(unpacked).arrayBuffer());
       }
-      if (received !== expectedSize) throw Error('文件下载不完整');
+      await verified(bytes, name, expectedSize);
+      preferredOrigin = origin;
+      try { await cache?.put(key, new Response(bytes)); } catch { /* Continue if storage is full. */ }
       return bytes;
     } catch (error) {
       controller.abort();
-      if (index === mirrors.length - 1) throw error;
+      if (index === origins.length - 1) throw error;
     } finally {
-      clearTimeout(timer);
+      clearTimeout(idleTimer);
+      clearTimeout(totalTimer);
+      clearInterval(slowTimer);
     }
   }
 }
